@@ -1,0 +1,9 @@
+type: bargraph
+widget_id: geekbench-metal-widget
+api_url: /module/geekbench/get_metal_stats
+i18n_title: geekbench.metal_widget_title
+icon: fa-microchip
+listing_link: /show/listing/geekbench/geekbench
+margin: {left: 220}
+i18n_tooltip: geekbench.metal_widget_tooltip
+

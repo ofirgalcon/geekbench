@@ -1,0 +1,7 @@
+row1:
+  geekbench_single_core: {  }
+  geekbench_multi_core: {  }
+row2:
+  geekbench_metal: {  }
+  geekbench_ai: {  }
+

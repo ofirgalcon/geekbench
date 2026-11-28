@@ -1,1 +1,9 @@
-{"require":{"php":"^7.0"},"license":"MIT","name":"tuxudo/geekbench","description":"Geekbench module for munkireport."}
+{
+    "require": {
+        "php": "^7.4|^8.0"
+    },
+    "license": "MIT",
+    "name": "ofirgalcon/geekbench",
+    "description": "Geekbench module for MunkiReport. Download official Browser JSON into data/ (see data/README.md).",
+    "homepage": "https://github.com/ofirgalcon/geekbench"
+}

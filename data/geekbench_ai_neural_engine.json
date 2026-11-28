@@ -1,0 +1,125 @@
+{
+  "benchmark": "Geekbench AI",
+  "framework": "Core ML",
+  "backend": "Neural Engine",
+  "score": "Quantized",
+  "chips": [
+    {
+      "chip": "Apple M1",
+      "quantized": 16155,
+      "samples": 78
+    },
+    {
+      "chip": "Apple M1 Pro",
+      "quantized": 17772,
+      "samples": 97
+    },
+    {
+      "chip": "Apple M1 Max",
+      "quantized": 16523,
+      "samples": 95
+    },
+    {
+      "chip": "Apple M1 Ultra",
+      "quantized": 15541,
+      "samples": 94
+    },
+    {
+      "chip": "Apple M2",
+      "quantized": 29584,
+      "samples": 92
+    },
+    {
+      "chip": "Apple M2 Pro",
+      "quantized": 32116,
+      "samples": 97
+    },
+    {
+      "chip": "Apple M2 Max",
+      "quantized": 31844,
+      "samples": 99
+    },
+    {
+      "chip": "Apple M2 Ultra",
+      "quantized": 30246,
+      "samples": 97
+    },
+    {
+      "chip": "Apple M3",
+      "quantized": 35217,
+      "samples": 68
+    },
+    {
+      "chip": "Apple M3 Pro",
+      "quantized": 35994,
+      "samples": 90
+    },
+    {
+      "chip": "Apple M3 Max",
+      "quantized": 34380,
+      "samples": 93
+    },
+    {
+      "chip": "Apple M3 Ultra",
+      "quantized": 33354,
+      "samples": 90
+    },
+    {
+      "chip": "Apple M4",
+      "quantized": 54323,
+      "samples": 96
+    },
+    {
+      "chip": "Apple M4 Pro",
+      "quantized": 57516,
+      "samples": 83
+    },
+    {
+      "chip": "Apple M4 Max",
+      "quantized": 57247,
+      "samples": 91
+    },
+    {
+      "chip": "Apple M5",
+      "quantized": 59758,
+      "samples": 94
+    },
+    {
+      "chip": "Apple M5 Pro",
+      "quantized": 64959,
+      "samples": 91
+    },
+    {
+      "chip": "Apple M5 Max",
+      "quantized": 65904,
+      "samples": 100
+    },
+    {
+      "chip": "Apple M5 Ultra",
+      "quantized": 63540,
+      "samples": 52
+    },
+    {
+      "chip": "Apple M6",
+      "quantized": 81288,
+      "samples": 95
+    }
+  ],
+  "skipped": [
+    {
+      "chip": "Apple M6 Pro",
+      "samples": 0,
+      "reason": "fewer than 5 runs"
+    },
+    {
+      "chip": "Apple M6 Max",
+      "samples": 0,
+      "reason": "fewer than 5 runs"
+    },
+    {
+      "chip": "Apple M6 Ultra",
+      "samples": 0,
+      "reason": "fewer than 5 runs"
+    }
+  ]
+}

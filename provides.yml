@@ -1,3 +1,5 @@
+icon: mr-geekbench-icon
+icon_mask: /local/geekbench_logo_sq.svg
 admin_pages:
     admin:
         view: geekbench_admin
@@ -13,3 +15,17 @@ listings:
 detail_widgets:
     geekbench_detail:
         view: geekbench_detail_widget
+widgets:
+    geekbench_single_core:
+        view: geekbench_single_core_widget
+    geekbench_multi_core:
+        view: geekbench_multi_core_widget
+    geekbench_metal:
+        view: geekbench_metal_widget
+    geekbench_ai:
+        view: geekbench_ai_widget
+reports:
+    geekbench:
+        view: geekbench_report
+        i18n: geekbench.report_title
+        type: yaml

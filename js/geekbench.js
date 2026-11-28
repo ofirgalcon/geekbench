@@ -1,12 +1,28 @@
+var GEEKBENCH_MAX_SCORES_VERSION = 7;
+
 // Global variable to store the maximum scores
-// These scores are all derived from the Mac benchmarks JSON
+// Search order for maxima / bar length: Mac JSON, then placeholders, then
+// Metal/OpenCL JSON (Apple chips only if an earlier source has no stat).
+// AI Neural Engine Quantized comes from local geekbench_ai_neural_engine.json.
 var geekbenchMaxScores = {
     score: 1000,
     multiscore: 10000,
     metal_score: 100000,
     opencl_score: 100000,
-    cuda_score: 100000
+    cuda_score: 100000,
+    ai_score: 100000
 };
+
+function geekbenchLocalMaxScoresValid(cachedScores, cacheTimestamp, maxAgeSeconds) {
+    if (!cachedScores || typeof cachedScores !== 'object') {
+        return false;
+    }
+    if ((parseInt(cachedScores.max_scores_version, 10) || 0) < GEEKBENCH_MAX_SCORES_VERSION) {
+        return false;
+    }
+    var age = Math.floor(Date.now() / 1000) - (parseInt(cacheTimestamp, 10) || 0);
+    return age < maxAgeSeconds;
+}
 
 // Flag to track if we're currently fetching data
 var isFetchingGeekbenchScores = false;
@@ -31,10 +47,8 @@ $(document).ready(function() {
         cachedScores = null;
     }
     
-    // Check if the cache is still valid (less than 24 hours old)
-    var currentTime = Math.floor(Date.now() / 1000);
-    var cacheAge = currentTime - cacheTimestamp;
-    var cacheValid = cachedScores && cacheAge < 86400; // 24 hours in seconds
+    // Check if the cache is still valid (version + less than 24 hours old)
+    var cacheValid = geekbenchLocalMaxScoresValid(cachedScores, cacheTimestamp, 86400);
     
     if (cacheValid) {
         // Use the cached values
@@ -81,8 +95,7 @@ var formatGeekbenchScore = function(colNumber, row, scoreType, progressBarClass)
             scale = (score * 100) / divisor;
         }
         
-        var progressBar = '<div class="progress"><div class="progress-bar ' + progressBarClass + '" style="width: ' + scale + '%;">' + score + '</div></div>';
-        col.html(progressBar);
+        col.html(progressBarHtml(scale, progressBarClass, score));
     }
 };
 
@@ -105,4 +118,46 @@ var formatGeekbenchOpenCL = function(colNumber, row) {
 
 var formatGeekbenchCuda = function(colNumber, row) {
     formatGeekbenchScore(colNumber, row, 'cuda_score', 'progress-bar-info5');
+};
+
+var formatGeekbenchAi = function(colNumber, row) {
+    formatGeekbenchScore(colNumber, row, 'ai_score', 'progress-bar-info5');
+};
+
+/**
+ * Clean Geekbench / machine CPU description for listing/tab display.
+ * Intel(R) Xeon(R) W-2150B CPU @ 3.00GHz @ 3.0 GHz (10 cores)
+ * → Intel Xeon W-2150B @ 3.0 GHz (10 cores)
+ */
+var geekbenchCleanCpuDescription = function(description) {
+    if (description == null || description === '') {
+        return description;
+    }
+    var s = String(description);
+    var estimated = false;
+    if (/^Estimated\s+/i.test(s)) {
+        estimated = true;
+        s = s.replace(/^Estimated\s+/i, '');
+    }
+    s = s.replace(/\(TM\)2/ig, ' 2');
+    s = s.replace(/\((?:R|TM|C)\)/ig, '');
+    s = s.replace(/\s+CPU\s*(?=@)/ig, ' ');
+    s = s.replace(/\s+CPU\s*$/ig, '');
+    var atCount = (s.match(/@/g) || []).length;
+    if (atCount > 1) {
+        var parts = s.split('@');
+        s = parts[0].trim() + ' @ ' + parts[parts.length - 1].trim();
+    } else {
+        s = s.replace(/\s*@\s*/g, ' @ ');
+    }
+    s = s.replace(/\s+/g, ' ').trim();
+    if (estimated) {
+        s = 'Estimated ' + s;
+    }
+    return s;
+};
+
+var formatGeekbenchDescription = function(colNumber, row) {
+    var cell = $('td:eq(' + colNumber + ')', row);
+    cell.text(geekbenchCleanCpuDescription(cell.text()));
 };

@@ -1,3 +1,12 @@
-
 ._*
 .DS_Store
+
+# Client script test output
+scripts/__pycache__/
+scripts/cache/
+
+# Official Geekbench Browser dumps — download locally (see data/README.md).
+# Do not redistribute in public copies of this module.
+data/mac-benchmarks.json
+data/metal-benchmarks.json
+data/opencl-benchmarks.json

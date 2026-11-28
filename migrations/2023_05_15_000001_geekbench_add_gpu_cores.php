@@ -11,12 +11,15 @@ class GeekbenchAddGpuCores extends Migration
     public function up()
     {
         $capsule = new Capsule();
-        
+
+        if ($capsule::schema()->hasColumn($this->tableName, 'gpu_cores')) {
+            return;
+        }
+
         $capsule::schema()->table($this->tableName, function (Blueprint $table) {
             $table->integer('gpu_cores')->nullable();
         });
 
-        // Create index
         $capsule::schema()->table($this->tableName, function (Blueprint $table) {
             $table->index('gpu_cores');
         });
@@ -25,6 +28,11 @@ class GeekbenchAddGpuCores extends Migration
     public function down()
     {
         $capsule = new Capsule();
+
+        if (! $capsule::schema()->hasColumn($this->tableName, 'gpu_cores')) {
+            return;
+        }
+
         $capsule::schema()->table($this->tableName, function (Blueprint $table) {
             $table->dropColumn('gpu_cores');
         });

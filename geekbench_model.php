@@ -1,10 +1,13 @@
 <?php
 
+require_once __DIR__ . '/lib/geekbench_cache.php';
+require_once __DIR__ . '/lib/geekbench_format.php';
+
 use CFPropertyList\CFPropertyList;
-use munkireport\lib\Request;
 
 class Geekbench_model extends \Model
 {
+
     public function __construct($serial = '')
     {
         // Call the parent constructor with primary key and table name.
@@ -24,6 +27,8 @@ class Geekbench_model extends \Model
         $this->rs['opencl_samples'] = null;
         $this->rs['metal_score'] = null;
         $this->rs['metal_samples'] = null;
+        $this->rs['ai_score'] = null;
+        $this->rs['ai_samples'] = null;
         $this->rs['gpu_name'] = null;
         $this->rs['last_run'] = null;
         $this->rs['gpu_cores'] = null;
@@ -51,99 +56,51 @@ class Geekbench_model extends \Model
         $queryobj = $this;
         $sql = "SELECT machine_desc, machine_model, cpu, number_processors FROM `machine` WHERE serial_number = :serial_number";
         $machine_data = $queryobj->query($sql, [':serial_number' => $this->serial_number]);
-        $machine_desc = $machine_data[0]->machine_desc;
-        $machine_cpu = $machine_data[0]->cpu;
-        $machine_model = $machine_data[0]->machine_model;
-        $machine_cores = $machine_data[0]->number_processors;
+        $machine_desc = $machine_data[0]->machine_desc ?? '';
+        $machine_cpu = $machine_data[0]->cpu ?? '';
+        $machine_cpu_raw = $machine_cpu; // Preserve human-readable CPU name for description
+        $machine_model = $machine_data[0]->machine_model ?? '';
+        $machine_cores = $machine_data[0]->number_processors ?? 0;
         
         // Exclude virtual machines by checking for specific substrings.
-        if (strpos($machine_desc, 'virtual machine') !== false || strpos($machine_model, 'VMware') !== false) {
-            print_r("Geekbench module does not support virtual machines, exiting");
-            exit(0);
+        $desc_lower = strtolower($machine_desc);
+        $model_lower = strtolower($machine_model);
+        if (strpos($desc_lower, 'virtual machine') !== false
+            || strpos($model_lower, 'vmware') !== false
+            || strpos($model_lower, 'parallels') !== false
+            || strpos($model_lower, 'virtualbox') !== false
+            || strpos($model_lower, 'qemu') !== false) {
+            // Do not terminate the entire request; return early instead.
+            return false;
         }
 
         // =====================================================
         // GPU DATA RETRIEVAL
         // =====================================================
         // Query GPU table to obtain the number of GPU cores.
-        $sql_gpu = "SELECT num_cores FROM `gpu` WHERE serial_number = '" . $this->serial_number . "'";
-        $gpu_data = $queryobj->query($sql_gpu);
+        $sql_gpu = "SELECT num_cores FROM `gpu` WHERE serial_number = ?";
+        $gpu_data = $queryobj->query($sql_gpu, [$this->serial_number]);
         if (!empty($gpu_data)) {
             $machine_gpu_cores = $gpu_data[0]->num_cores;
         } else {
             $machine_gpu_cores = 0; // Default value when no GPU data is available.
         }
 
-        // =====================================================
-        // CACHE CHECK AND DATA FETCHING FROM API
-        // =====================================================
-        // Get the last time cached Geekbench JSON data was pulled.
-        $last_cache_pull = munkireport\models\Cache::select('value')->where('module', 'geekbench')->where('property', 'last_cache_pull')->value('value');
-
-        // Get current time.
-        $current_time = time();
-
-        // If no cache exists or it is older than ~1 day, fetch new JSON data.
-        if ($last_cache_pull == null || ($current_time > ($last_cache_pull + 87000))) {
-
-            // Fetch Mac, OpenCL, and Metal benchmark JSON data from Geekbench API.
-            $web_request = new Request();
-            $options = ['http_errors' => false];
-            $mac_result = (string) $web_request->get('https://browser.geekbench.com/mac-benchmarks.json', $options);
-            // $cuda_result = (string) $web_request->get('https://browser.geekbench.com/cuda-benchmarks.json', $options);
-            $opencl_result = (string) $web_request->get('https://browser.geekbench.com/opencl-benchmarks.json', $options);
-            $metal_result = (string) $web_request->get('https://browser.geekbench.com/metal-benchmarks.json', $options);
-
-            // Validate that the JSON contains valid device data.
-            if (strpos($mac_result, '"devices": [') === false || strpos($opencl_result, '"devices": [') === false) {
-                print_r("Unable to fetch new JSONs from Geekbench API!!");
-            } else {
-                // Update database cache with the new JSON data.
-                munkireport\models\Cache::updateOrCreate(
-                    ['module' => 'geekbench', 'property' => 'mac_benchmarks',],
-                    ['value' => $mac_result, 'timestamp' => $current_time,]
-                );
-                munkireport\models\Cache::updateOrCreate(
-                    ['module' => 'geekbench', 'property' => 'opencl_benchmarks',],
-                    ['value' => $opencl_result, 'timestamp' => $current_time,]
-                );
-                munkireport\models\Cache::updateOrCreate(
-                    ['module' => 'geekbench', 'property' => 'metal_benchmarks',],
-                    ['value' => $metal_result, 'timestamp' => $current_time,]
-                );
-                munkireport\models\Cache::updateOrCreate(
-                    ['module' => 'geekbench', 'property' => 'last_cache_pull',],
-                    ['value' => $current_time, 'timestamp' => $current_time,]
-                );
-            }
-        }
-
-        //
-        // =====================================================
-        // BEGIN PROCESSING THE FETCHED BENCHMARK DATA
-        // =====================================================
-        //
-
-        // Retrieve cached JSON strings from the database.
-        $mac_benchmarks_json = munkireport\models\Cache::select('value')->where('module', 'geekbench')->where('property', 'mac_benchmarks')->value('value');
-        // $cuda_benchmarks_json = munkireport\models\Cache::select('value')->where('module', 'geekbench')->where('property', 'cuda_benchmarks')->value('value');
-        $opencl_benchmarks_json = munkireport\models\Cache::select('value')->where('module', 'geekbench')->where('property', 'opencl_benchmarks')->value('value');
-        $metal_benchmarks_json = munkireport\models\Cache::select('value')->where('module', 'geekbench')->where('property', 'metal_benchmarks')->value('value');
-
-        // Decode the JSON data into usable PHP objects.
-        $benchmarks = json_decode($mac_benchmarks_json);
-        // $gpu_cuda_benchmarks = json_decode($cuda_benchmarks_json);
-        $gpu_opencl_benchmarks = json_decode($opencl_benchmarks_json);
-        $gpu_metal_benchmarks = json_decode($metal_benchmarks_json);
+        $decoded = geekbench_get_decoded_benchmarks();
+        $benchmarks = $decoded['mac'];
+        $gpu_opencl_benchmarks = $decoded['opencl'];
+        $gpu_metal_benchmarks = $decoded['metal'];
 
         // =====================================================
         // MACHINE CPU STRING PREPARATION
         // =====================================================
         // Clean up the CPU string from unnecessary characters and text.
-        $machine_cpu = preg_replace("/[^A-Za-z0-9]/", '', explode("@", str_replace(array('(R)', 'CPU ', '(TM)2', '(TM)', 'Core2'), array('', '', ' 2', '', 'Core 2'), $machine_cpu))[0]);
+        if ($machine_cpu) {
+            $machine_cpu = preg_replace("/[^A-Za-z0-9]/", '', explode("@", str_replace(array('(R)', 'CPU ', '(TM)2', '(TM)', 'Core2'), array('', '', ' 2', '', 'Core 2'), $machine_cpu))[0]);
+        }
 
         // Special handling for older MacBook models.
-        if (strpos($machine_desc, 'MacBook (13-inch, ') !== false) {
+        if ($machine_desc && strpos($machine_desc, 'MacBook (13-inch, ') !== false) {
             $machine_desc = str_replace(array('13-inch, '), array(''), $machine_desc);
         }
 
@@ -151,18 +108,18 @@ class Geekbench_model extends \Model
         // MACHINE DESCRIPTION PARSING FOR MATCHING
         // =====================================================
         // Split the machine description into components: base name, screen size, and year.
-        $desc_array = explode("(", $machine_desc);
+        $desc_array = explode("(", $machine_desc ?: '');
         if (count($desc_array) > 1) {
             // Clean the base model name.
             $machine_name = preg_replace("/[^A-Za-z]/", '', str_replace(array('Server'), array(''), $desc_array[0]));
             // Extract screen size if available.
-            if (strpos($machine_desc, '-inch') !== false) {
+            if ($machine_desc && strpos($machine_desc, '-inch') !== false) {
                 $machine_inch = preg_replace("/[^0-9]/", '', explode("-inch", str_replace(array('5K'), array(''), $desc_array[1]))[0]);
             } else {
                 $machine_inch = "";
             }
             // Extract year from the description if present.
-            if (strpos($machine_desc, ' 20') !== false) {
+            if ($machine_desc && strpos($machine_desc, ' 20') !== false) {
                 $machine_year = "20" . preg_replace("/[^0-9]/", '', explode(", ", explode(" 20", str_replace(array('5K'), array(''), $desc_array[1]))[1])[0]);
             } else {
                 $machine_year = "";
@@ -186,7 +143,14 @@ class Geekbench_model extends \Model
         // =====================================================
         $exact_match_found = false;
         $fallback_candidate = null;
+        $fallback_candidate_has_mac_gpu = false;
+        $cpu_only_candidate = null;
+        $gpu_only_candidate = null;
+        $gpu_only_candidate_has_mac_gpu = false;
+        $gpu_only_candidate_cpu_exact = false;
+        $gpu_only_candidate_gen_distance = 9999;
 
+        if (is_object($benchmarks) && isset($benchmarks->devices) && is_array($benchmarks->devices)) {
         foreach ($benchmarks->devices as $benchmark) {
 
             // -------------------------
@@ -267,8 +231,15 @@ class Geekbench_model extends \Model
             // Process Benchmark CPU and Core Details
             // -------------------------
             $benchmark_cpu = preg_replace("/[^A-Za-z0-9]/", '', explode("@", $benchmark->description)[0]);
-            $benchmark_cores = preg_replace("/[^0-9]/", '', explode("GHz", $benchmark->description)[1]);
-            // $benchmark_cores = substr($benchmark_cores, 0, 1);
+            // Prefer explicit CPU core count from description, e.g. "(10 CPU cores, 16 GPU cores)"
+            $benchmark_cores = null;
+            if (preg_match('/\((\d+)\s*CPU cores/i', $benchmark->description, $coreMatches)) {
+                $benchmark_cores = (string) ((int) $coreMatches[1]);
+            }
+            // Fallback to legacy extraction if regex fails (keeps backward compatibility)
+            if ($benchmark_cores === null || $benchmark_cores === '') {
+                $benchmark_cores = preg_replace("/[^0-9]/", '', explode("GHz", $benchmark->description)[1] ?? '');
+            }
 
             $benchmark_gpu_cores_pattern = '/(\d+)\s+GPU cores/';
             if (preg_match($benchmark_gpu_cores_pattern, $benchmark->description, $matches)) {
@@ -277,22 +248,19 @@ class Geekbench_model extends \Model
                 $benchmark_gpu_cores = 0;
             }
 
-            // Direct matches for specific values
-            $special_cases = ["88", "87", "810"];
-            if (in_array($benchmark_cores, $special_cases)) {
-                $benchmark_cores = "8";
-            } else {
-                // Two-digit prefixes to check
-                $prefixes = ["10", "11", "12", "14", "16", "18", "19", "20", "24", "30", "32", "38", "40", "48", "60", "76"];
-                foreach ($prefixes as $prefix) {
-                    if (substr($benchmark_cores, 0, 2) === $prefix) {
-                        $benchmark_cores = $prefix;
-                        break;
-                    }
-                }
+            // If legacy extraction produced long strings, coerce to int to drop trailing digits
+            $benchmark_cores = (string) ((int) $benchmark_cores);
+
+            // Optional explicit core counts (e.g. placeholder JSON) — disambiguate same name, different GPU
+            if (isset($benchmark->cpu_cores) && $benchmark->cpu_cores !== null && $benchmark->cpu_cores !== '') {
+                $benchmark_cores = (string) ((int) $benchmark->cpu_cores);
+            }
+            if (isset($benchmark->gpu_cores) && $benchmark->gpu_cores !== null && $benchmark->gpu_cores !== '') {
+                $benchmark_gpu_cores = (int) $benchmark->gpu_cores;
             }
 
-            if ($benchmark_gpu_cores === 0) {
+            // Missing GPU in API description: infer from inventory (not for placeholders — those must match a variant)
+            if ($benchmark_gpu_cores === 0 && empty($benchmark->placeholder)) {
                 $benchmark_gpu_cores = $machine_gpu_cores;
             }
 
@@ -303,7 +271,17 @@ class Geekbench_model extends \Model
                 $this->score = $benchmark->score;
                 $this->multiscore = $benchmark->multicore_score;
                 $this->model_name = $benchmark->name;
+                if (!empty($benchmark->placeholder)) {
+                    $this->model_name .= '*';
+                }
                 $this->description = $benchmark->description;
+                // Prefer this machine's CPU brand/model; keep Geekbench @ freq/cores
+                if (!empty($machine_cpu_raw) && strpos($this->description, '@') !== false) {
+                    $parts = explode('@', $this->description, 2);
+                    $label = geekbench_clean_cpu_label($machine_cpu_raw);
+                    $this->description = ($label !== '' ? $label : trim($machine_cpu_raw)) . ' @' . $parts[1];
+                }
+                $this->description = geekbench_clean_cpu_description($this->description);
                 $this->samples = $benchmark->samples;
                 
                 // Store OpenCL and Metal scores from mac_benchmarks if they exist
@@ -320,18 +298,95 @@ class Geekbench_model extends \Model
                 
                 $exact_match_found = true;
                 $did_match = true;
+                break;
             }
             // -------------------------
-            // SECONDARY MATCHING: Record Fallback Candidate
+            // SECONDARY MATCHING: Record Fallback Candidate (CPU+GPU)
+            // Prefer candidates that already include Metal/OpenCL in Mac JSON
             // -------------------------
             else if ($benchmark_cpu == $machine_cpu &&
                      $benchmark_cores == $machine_cores &&
                      $benchmark_gpu_cores == $machine_gpu_cores) {
-                // Record the first encountered fallback candidate
+                $has_mac_gpu = (isset($benchmark->metal) && !empty($benchmark->metal)) || (isset($benchmark->opencl) && !empty($benchmark->opencl));
                 if ($fallback_candidate === null) {
                     $fallback_candidate = $benchmark;
+                    $fallback_candidate_has_mac_gpu = $has_mac_gpu;
+                } else {
+                    // Replace with a candidate that has GPU metrics if current one doesn't
+                    if ($has_mac_gpu && !$fallback_candidate_has_mac_gpu) {
+                        $fallback_candidate = $benchmark;
+                        $fallback_candidate_has_mac_gpu = true;
+                    } elseif ($has_mac_gpu && $fallback_candidate_has_mac_gpu) {
+                        // If both have GPU metrics, prefer the one with more samples if available
+                        $current_samples = $benchmark->samples ?? 0;
+                        $saved_samples = $fallback_candidate->samples ?? 0;
+                        if ($current_samples > $saved_samples) {
+                            $fallback_candidate = $benchmark;
+                            $fallback_candidate_has_mac_gpu = true;
+                        }
+                    }
                 }
             }
+            // -------------------------
+            // TERTIARY MATCHING: Record CPU-only and GPU-only candidates
+            // -------------------------
+            else {
+                // Same chip + CPU core count can exist with different GPU counts — require GPU match when known
+                $gpu_ok_for_cpu_only = ((int) $machine_gpu_cores === 0)
+                    || ((int) $benchmark_gpu_cores === (int) $machine_gpu_cores);
+                if ($benchmark_cpu == $machine_cpu && $benchmark_cores == $machine_cores && $gpu_ok_for_cpu_only && $cpu_only_candidate === null) {
+                    $cpu_only_candidate = $benchmark;
+                }
+                if ($benchmark_gpu_cores == $machine_gpu_cores && $benchmark_cpu == $machine_cpu) {
+                    $has_mac_gpu = (isset($benchmark->metal) && !empty($benchmark->metal)) || (isset($benchmark->opencl) && !empty($benchmark->opencl));
+                    // Determine CPU generation proximity (Apple M-series)
+                    $cpu_exact_match = ($benchmark_cpu == $machine_cpu);
+                    $gen_distance = 9999;
+                    if (preg_match('/AppleM(\d+)/i', $benchmark_cpu, $m1) && preg_match('/AppleM(\d+)/i', $machine_cpu, $m2)) {
+                        $gen_distance = abs(((int)$m1[1]) - ((int)$m2[1]));
+                    }
+                    if ($gpu_only_candidate === null) {
+                        $gpu_only_candidate = $benchmark;
+                        $gpu_only_candidate_has_mac_gpu = $has_mac_gpu;
+                        $gpu_only_candidate_cpu_exact = $cpu_exact_match;
+                        $gpu_only_candidate_gen_distance = $gen_distance;
+                    } else {
+                        // Prefer exact CPU generation match first
+                        if ($cpu_exact_match && !$gpu_only_candidate_cpu_exact) {
+                            $gpu_only_candidate = $benchmark;
+                            $gpu_only_candidate_has_mac_gpu = $has_mac_gpu;
+                            $gpu_only_candidate_cpu_exact = true;
+                            $gpu_only_candidate_gen_distance = $gen_distance;
+                        }
+                        // If neither is exact, prefer closer CPU generation (e.g., M4 over M1)
+                        elseif (!$gpu_only_candidate_cpu_exact && $gen_distance < $gpu_only_candidate_gen_distance) {
+                            $gpu_only_candidate = $benchmark;
+                            $gpu_only_candidate_has_mac_gpu = $has_mac_gpu;
+                            $gpu_only_candidate_cpu_exact = false;
+                            $gpu_only_candidate_gen_distance = $gen_distance;
+                        }
+                        // If gen distance ties, prefer candidates that have Mac JSON GPU metrics
+                        elseif ($gen_distance == $gpu_only_candidate_gen_distance && $has_mac_gpu && !$gpu_only_candidate_has_mac_gpu) {
+                            $gpu_only_candidate = $benchmark;
+                            $gpu_only_candidate_has_mac_gpu = true;
+                            $gpu_only_candidate_cpu_exact = false;
+                            $gpu_only_candidate_gen_distance = $gen_distance;
+                        }
+                        // As final tiebreaker, prefer higher samples
+                        elseif ($gen_distance == $gpu_only_candidate_gen_distance && $has_mac_gpu == $gpu_only_candidate_has_mac_gpu) {
+                            $current_samples = $benchmark->samples ?? 0;
+                            $saved_samples = $gpu_only_candidate->samples ?? 0;
+                            if ($current_samples > $saved_samples) {
+                                $gpu_only_candidate = $benchmark;
+                                $gpu_only_candidate_has_mac_gpu = $has_mac_gpu;
+                                $gpu_only_candidate_cpu_exact = $cpu_exact_match;
+                                $gpu_only_candidate_gen_distance = $gen_distance;
+                            }
+                        }
+                    }
+                }
+            }
+        }
         }
 
         // Only use fallback if no exact match was found after checking all entries
@@ -340,9 +395,82 @@ class Geekbench_model extends \Model
             $this->multiscore = $fallback_candidate->multicore_score;
             $this->model_name = $fallback_candidate->name . "*";  // Mark fallback with an asterisk
             $this->description = $fallback_candidate->description;
+            if (!empty($machine_cpu_raw) && strpos($this->description, '@') !== false) {
+                $parts = explode('@', $this->description, 2);
+                $label = geekbench_clean_cpu_label($machine_cpu_raw);
+                $this->description = ($label !== '' ? $label : trim($machine_cpu_raw)) . ' @' . $parts[1];
+            }
+            $this->description = geekbench_clean_cpu_description($this->description);
             $this->samples = $fallback_candidate->samples;
-            $this->cuda_metal = $fallback_candidate->metal;
+            if (isset($fallback_candidate->metal)) {
+                $this->metal_score = $fallback_candidate->metal;
+                $this->metal_samples = $fallback_candidate->samples ?? null;
+                $got_metal_score = true;
+            }
+            if (isset($fallback_candidate->opencl)) {
+                $this->opencl_score = $fallback_candidate->opencl;
+                $this->opencl_samples = $fallback_candidate->samples ?? null;
+                $got_opencl_score = true;
+            }
             $did_match = true;
+        }
+        // Fallback-to-fallback: merge CPU from CPU-only candidate and GPU from GPU-only (or let GPU JSON fill)
+        else if (!$exact_match_found && is_null($fallback_candidate) && ($cpu_only_candidate !== null || $gpu_only_candidate !== null)) {
+            if ($cpu_only_candidate !== null) {
+                $this->score = $cpu_only_candidate->score ?? null;
+                $this->multiscore = $cpu_only_candidate->multicore_score ?? null;
+                $this->model_name = 'N/A*';
+                $this->description = $cpu_only_candidate->description ?? null;
+                if (!empty($machine_cpu_raw)) {
+                    $label = geekbench_clean_cpu_label($machine_cpu_raw);
+                    if ($label === '') {
+                        $label = trim($machine_cpu_raw);
+                    }
+                    if (!empty($this->description) && strpos($this->description, '@') !== false) {
+                        $parts = explode('@', $this->description, 2);
+                        $this->description = 'Estimated ' . $label . ' @' . $parts[1];
+                    } else {
+                        // Ensure the description is clearly marked as estimated even if '@' is missing
+                        if (empty($this->description)) {
+                            $this->description = 'Estimated ' . $label;
+                        } elseif (stripos($this->description, 'Estimated ') !== 0) {
+                            $this->description = 'Estimated ' . $this->description;
+                        }
+                    }
+                    // Ensure the core counts in the parenthetical reflect the merged CPU and GPU cores
+                    if (strpos($this->description, '(') !== false) {
+                        // Replace CPU cores count
+                        $this->description = preg_replace('/\(\s*\d+\s*CPU cores/i', '(' . (int) $machine_cores . ' CPU cores', $this->description);
+                        // Replace GPU cores count after "CPU cores,"
+                        $this->description = preg_replace('/(CPU cores,\s*)\d+\s*GPU cores\)/i', '$1' . (int) $machine_gpu_cores . ' GPU cores)', $this->description);
+                    } else {
+                        // Append counts if missing
+                        $this->description .= ' (' . (int) $machine_cores . ' CPU cores, ' . (int) $machine_gpu_cores . ' GPU cores)';
+                    }
+                }
+                $this->samples = $cpu_only_candidate->samples ?? null;
+            }
+
+            // Prefer GPU fields from a GPU-only candidate if present (from Mac JSON), else GPU JSON matching will populate later
+            if ($gpu_only_candidate !== null) {
+                if (!$got_metal_score && isset($gpu_only_candidate->metal)) {
+                    $this->metal_score = $gpu_only_candidate->metal;
+                    $this->metal_samples = $gpu_only_candidate->samples ?? null;
+                    $got_metal_score = true;
+                }
+                if (!$got_opencl_score && isset($gpu_only_candidate->opencl)) {
+                    $this->opencl_score = $gpu_only_candidate->opencl;
+                    $this->opencl_samples = $gpu_only_candidate->samples ?? null;
+                    $got_opencl_score = true;
+                }
+            }
+
+            $did_match = true;
+        }
+
+        // Normalize CPU description for display (strip (R)/(TM), drop duplicate @ freq)
+        if (!empty($this->description)) {
+            $this->description = geekbench_clean_cpu_description($this->description);
         }
 
         // =====================================================
@@ -350,6 +478,11 @@ class Geekbench_model extends \Model
         // =====================================================
         // Set the last_run timestamp to the current time.
         $this->last_run = time();
+        
+        // Persist detected GPU core count for visibility and future comparisons
+        if (isset($machine_gpu_cores)) {
+            $this->gpu_cores = (int) $machine_gpu_cores;
+        }
 
         $gpu_model = "";
 
@@ -371,9 +504,11 @@ class Geekbench_model extends \Model
                 $parser->parse($data);
                 $plist = $parser->toArray();
 
-                // Update GPU model and last_run timestamp from the plist.
-                $gpu_model = $plist["model"];
-                $this->last_run = $plist["last_run"];
+                // Update GPU model and last_run timestamp from the plist if present.
+                $gpu_model = isset($plist['model']) ? $plist['model'] : '';
+                if (isset($plist['last_run'])) {
+                    $this->last_run = (int) $plist['last_run'];
+                }
             }
 
             // Standardize the GPU model name by removing vendor-specific prefixes.
@@ -397,7 +532,7 @@ class Geekbench_model extends \Model
             // =====================================================
             // GPU OPENCL BENCHMARK MATCHING
             // =====================================================
-            if (!$got_opencl_score) {
+            if (!$got_opencl_score && is_object($gpu_opencl_benchmarks) && isset($gpu_opencl_benchmarks->devices) && is_array($gpu_opencl_benchmarks->devices)) {
                 foreach ($gpu_opencl_benchmarks->devices as $gpu_opencl_benchmark) {
                     // Prepare the GPU name by removing extraneous text.
                     $gpu_opencl_benchmark_prepared = str_replace(array('NVIDIA ', '(R)', '(TM)', 'Intel ', 'AMD ', 'Radeon HD - ', ' Compute Engine', 'ATI '), array('', '', '', '', '', '', '', ''), $gpu_opencl_benchmark->name);
@@ -417,7 +552,7 @@ class Geekbench_model extends \Model
             // =====================================================
             // GPU METAL BENCHMARK MATCHING
             // =====================================================
-            if (!$got_metal_score) {
+            if (!$got_metal_score && is_object($gpu_metal_benchmarks) && isset($gpu_metal_benchmarks->devices) && is_array($gpu_metal_benchmarks->devices)) {
                 foreach ($gpu_metal_benchmarks->devices as $gpu_metal_benchmark) {
                     // Prepare the GPU model name for matching.
                     $gpu_metal_benchmark_prepared = str_replace(array('NVIDIA ', '(R)', '(TM)', 'Intel ', 'AMD ', 'Radeon HD - '), array('', '', '', '', '', ''), $gpu_metal_benchmark->name);
@@ -449,6 +584,17 @@ class Geekbench_model extends \Model
                     }
                 }
             }
+        }
+
+        // =====================================================
+        // GEEKBENCH AI — Neural Engine Quantized (chip-level)
+        // =====================================================
+        $this->ai_score = null;
+        $this->ai_samples = null;
+        $ai = geekbench_ai_lookup_for_cpu($machine_cpu_raw);
+        if ($ai['score'] !== null) {
+            $this->ai_score = $ai['score'];
+            $this->ai_samples = $ai['samples'];
         }
 
         // =====================================================

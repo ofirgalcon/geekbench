@@ -1,5 +1,30 @@
 <div id="geekbench-summary-tab" class="col-lg-4">
-		<h4><i class="fa fa-tachometer"></i> <span data-i18n="geekbench.geekbench"></span><a data-toggle="tab" title="Geekbench" class="btn btn-xs pull-right" href="#geekbench-tab" aria-expanded="false"><i class="fa fa-arrow-right"></i></a></h4>
+		<style>
+			/* Summary pills fill a ~40% value column, right-aligned. */
+			#geekbench-summary-tab table {
+				width: 100%;
+				table-layout: fixed;
+			}
+			#geekbench-summary-tab table th {
+				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: nowrap;
+				vertical-align: middle;
+				padding-right: 8px;
+			}
+			#geekbench-summary-tab table td {
+				width: 40%;
+				text-align: right;
+				vertical-align: middle;
+			}
+			#geekbench-summary-tab td .progress {
+				display: flex;
+				width: 100%;
+				max-width: 100%;
+				box-sizing: border-box;
+			}
+		</style>
+		<h4><?= module_icon_html('mr-geekbench-icon', '/local/geekbench_logo_sq.svg') ?> <span data-i18n="geekbench.geekbench"></span><a data-toggle="tab" data-i18n="[title]geekbench.geekbench" class="btn btn-xs pull-right" href="#geekbench-tab" aria-expanded="false"><i class="fa fa-arrow-right"></i></a></h4>
 			<table class="table table-striped">
 				<tr>
 					<th data-i18n="geekbench.score"></th>
@@ -13,134 +38,101 @@
 					<th data-i18n="geekbench.metal_score"></th>
 					<td id="geekbench-widget-metal_score"></td>
 				</tr>
+				<tr>
+					<th data-i18n="geekbench.ai_score"></th>
+					<td id="geekbench-widget-ai_score"></td>
+				</tr>
 			</table>
 	</div>
 
 
 <script>
 $(document).on('appReady', function(e, lang) {
-    // Prevent multiple initializations
     if (window.geekbenchWidgetInitialized) {
         return;
     }
     window.geekbenchWidgetInitialized = true;
-    
-    // These elements might not exist in the detail widget context
-    // so we'll check before using them
-    const $geekbenchMsg = $('#geekbench-msg').length ? $('#geekbench-msg') : $();
-    const $geekbenchView = $('#geekbench-view').length ? $('#geekbench-view') : $();
-    
-    const progressBarColors = {
-        score: '1',
-        multiscore: '2',
-        metal_score: '3'
-    };
+
+    var $geekbenchMsg = $('#geekbench-msg').length ? $('#geekbench-msg') : $();
+    var $geekbenchView = $('#geekbench-view').length ? $('#geekbench-view') : $();
+
+    var progressBarKeys = ['score', 'multiscore', 'metal_score', 'ai_score'];
+    var progressBarColors = { score: '1', multiscore: '2', metal_score: '3', ai_score: '5' };
 
     function updateProgressBar(elementId, score, maxScore) {
         if (!score) return;
-        
-        const scale = Math.min((score * 100) / maxScore, 100); // Prevent overflow
-        const colorSuffix = progressBarColors[elementId];
-        
-        // Use template literal only once
-        const progressBar = `
-            <div class="progress" style="height: 16px;">
-                <div class="progress-bar progress-bar-info${colorSuffix}" 
-                     style="width: ${scale}%; line-height: 17px;">
-                    ${score}
-                </div>
-            </div>`;
-        
-        const $element = $(`#geekbench-widget-${elementId}`);
+        var scale = Math.min((score * 100) / maxScore, 100);
+        var colorSuffix = progressBarColors[elementId];
+        var $element = $('#geekbench-widget-' + elementId);
         if ($element.length) {
-            $element.html(progressBar);
+            $element.html(progressBarHtml(scale, 'progress-bar-info' + colorSuffix, score));
         }
     }
 
-    // Function to get max scores from cache or fetch them
-    function getMaxScores() {
-        return new Promise((resolve, reject) => {
-            // Try to get from localStorage first
-            try {
-                const cachedScores = localStorage.getItem('geekbenchMaxScores');
-                const cachedTimestamp = localStorage.getItem('geekbenchMaxScoresTimestamp');
-                
-                if (cachedScores && cachedTimestamp) {
-                    const now = Math.floor(Date.now() / 1000);
-                    const age = now - parseInt(cachedTimestamp);
-                    
-                    // Use cached scores if they're less than 1 hour old
-                    if (age < 3600) {
-                        resolve(JSON.parse(cachedScores));
-                        return;
-                    }
+    function getMaxScoresAndRender(data) {
+        var cachedScores = null;
+        try {
+            var raw = localStorage.getItem('geekbenchMaxScores');
+            var ts = parseInt(localStorage.getItem('geekbenchMaxScoresTimestamp') || '0', 10);
+            if (raw && (Math.floor(Date.now() / 1000) - ts) < 3600) {
+                cachedScores = JSON.parse(raw);
+                if (!cachedScores || (parseInt(cachedScores.max_scores_version, 10) || 0) < 7) {
+                    cachedScores = null;
                 }
-            } catch (e) {
-                // If localStorage fails, continue to fetch
             }
-            
-            // If no valid cache, fetch from server
-            fetch(`${appUrl}/module/geekbench/get_max_scores`)
-                .then(response => {
-                    if (!response.ok) {
-                        throw new Error('Network response was not ok');
-                    }
-                    return response.json();
-                })
-                .then(data => {
-                    // Cache the new values
-                    try {
-                        localStorage.setItem('geekbenchMaxScores', JSON.stringify(data));
-                        localStorage.setItem('geekbenchMaxScoresTimestamp', String(Math.floor(Date.now() / 1000)));
-                    } catch (e) {
-                        // If localStorage fails, just continue
-                    }
-                    resolve(data);
-                })
-                .catch(reject);
+        } catch (e) {}
+
+        if (cachedScores) {
+            renderScores(data, cachedScores);
+            return;
+        }
+
+        $.getJSON(appUrl + '/module/geekbench/get_max_scores', function(maxScores) {
+            try {
+                localStorage.setItem('geekbenchMaxScores', JSON.stringify(maxScores));
+                localStorage.setItem('geekbenchMaxScoresTimestamp', String(Math.floor(Date.now() / 1000)));
+            } catch (e) {}
+            renderScores(data, maxScores);
+        }).fail(function() {
+            renderScores(data, {});
         });
     }
 
-    // Use fetch instead of $.getJSON for better performance
-    Promise.all([
-        fetch(`${appUrl}/module/geekbench/get_data/${serialNumber}`),
-        getMaxScores()
-    ])
-    .then(([dataResponse, maxScores]) => {
-        if (!dataResponse.ok) {
-            throw new Error('Network response was not ok');
+    function renderScores(data, maxScores) {
+        for (var i = 0; i < progressBarKeys.length; i++) {
+            var key = progressBarKeys[i];
+            if (data[key] && maxScores[key]) {
+                updateProgressBar(key, data[key], maxScores[key]);
+            }
         }
-        return dataResponse.json().then(data => ({ data, maxScores }));
-    })
-    .then(({ data, maxScores }) => {
+    }
+
+    function applyGeekbenchWidgetData(data) {
         if (!data || !data.score) {
             if ($geekbenchMsg.length) {
                 $geekbenchMsg.text(i18n.t('no_data'));
             }
             return;
         }
+        if ($geekbenchMsg.length) { $geekbenchMsg.text(''); }
+        if ($geekbenchView.length) { $geekbenchView.removeClass('hide'); }
+        getMaxScoresAndRender(data);
+    }
 
-        if ($geekbenchMsg.length) {
-            $geekbenchMsg.text('');
-        }
-        
-        if ($geekbenchView.length) {
-            $geekbenchView.removeClass('hide');
-        }
+    $(document).on('geekbench:loading', function() {
+        $('#geekbench-widget-score, #geekbench-widget-multiscore, #geekbench-widget-metal_score, #geekbench-widget-ai_score')
+            .html('<i class="fa fa-spinner fa-spin"></i>');
+    });
 
-        // Process all updates in a single batch
-        requestAnimationFrame(() => {
-            Object.keys(progressBarColors).forEach(key => {
-                if (data[key] && maxScores[key]) {
-                    updateProgressBar(key, data[key], maxScores[key]);
-                }
-            });
-        });
-    })
-    .catch(error => {
-        console.error('Error fetching Geekbench data:', error);
+    $(document).on('geekbench:data', function(e, data) {
+        applyGeekbenchWidgetData(data);
+    });
+
+    $.getJSON(appUrl + '/module/geekbench/get_data/' + serialNumber, function(data) {
+        applyGeekbenchWidgetData(data);
+    }).fail(function() {
         if ($geekbenchMsg.length) {
-            $geekbenchMsg.text(i18n.t('error'));
+            $geekbenchMsg.text(i18n.t('no_data'));
         }
     });
 });

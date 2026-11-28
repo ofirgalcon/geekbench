@@ -1,0 +1,8 @@
+type: bargraph
+widget_id: geekbench-ai-widget
+api_url: /module/geekbench/get_ai_stats
+i18n_title: geekbench.ai_widget_title
+icon: fa-brain
+listing_link: /show/listing/geekbench/geekbench
+margin: {left: 220}
+i18n_tooltip: geekbench.ai_widget_tooltip
