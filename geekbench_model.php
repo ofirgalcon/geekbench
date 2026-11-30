@@ -7,6 +7,8 @@ use CFPropertyList\CFPropertyList;
 
 class Geekbench_model extends \Model
 {
+    /** Rematch when last_run is older than this (seconds). */
+    const STALE_AFTER_SECONDS = 604800; // 1 week
 
     public function __construct($serial = '')
     {
@@ -39,6 +41,51 @@ class Geekbench_model extends \Model
         }
 
         $this->serial_number = $serial;
+    }
+
+    /**
+     * Rematch scores when missing or older than a week.
+     *
+     * Called after check-in so matching can run once machine/gpu inventory exists,
+     * even if the geekbench client upload happened earlier (or not at all).
+     *
+     * @param string $serial
+     * @return bool True when process() was invoked
+     */
+    public static function maybe_rematch_if_needed($serial)
+    {
+        $serial = preg_replace('/[^A-Za-z0-9_-]/', '', (string) $serial);
+        if ($serial === '') {
+            return false;
+        }
+
+        $active = conf('modules');
+        if (is_array($active) && ! in_array('geekbench', $active, true)) {
+            return false;
+        }
+
+        $probe = new self();
+        $machine_rows = $probe->query(
+            'SELECT machine_model FROM `machine` WHERE serial_number = ? LIMIT 1',
+            [$serial]
+        );
+        $machine_model = isset($machine_rows[0]) ? ($machine_rows[0]->machine_model ?? '') : '';
+        if ($machine_model === '' || $machine_model === null) {
+            return false;
+        }
+
+        $geekbench = new self($serial);
+        $score = $geekbench->rs['score'] ?? null;
+        $last_run = (int) ($geekbench->rs['last_run'] ?? 0);
+        $empty = ($score === null || $score === '');
+        $stale = ($last_run === 0 || time() > ($last_run + self::STALE_AFTER_SECONDS));
+
+        if (! $empty && ! $stale) {
+            return false;
+        }
+
+        $geekbench->process();
+        return true;
     }
 
     /**

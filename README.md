@@ -3,7 +3,7 @@ Geekbench module
 
 Reports Geekbench CPU and GPU scores for Macs by matching machine and GPU inventory against Geekbench Browser benchmark lists. On Apple silicon it also matches a local Geekbench AI Neural Engine (Quantized) average by chip.
 
-The client script runs about once a week and asks the server to look up scores. The server does **not** run Geekbench on the Mac. It matches the Mac against JSON device lists, then stores the scores.
+The client script can upload GPU info about once a week. Call `Geekbench_model::maybe_rematch_if_needed($serial)` after check-in to rematch when scores are missing or older than a week (once machine inventory exists)—e.g. at the end of `Report::check_in`. The server does **not** run Geekbench on the Mac. It matches the Mac against JSON device lists, then stores the scores.
 
 > **Required: three Geekbench Browser JSON dumps in `data/`.** Without them, CPU/GPU matching will not work.
 >
