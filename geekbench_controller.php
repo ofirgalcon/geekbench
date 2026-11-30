@@ -329,6 +329,8 @@ class Geekbench_controller extends Module_controller
     public function get_data($serial_number = '')
     {
         $serial_number = preg_replace('/[^A-Za-z0-9_-]/', '', (string) $serial_number);
+        // Fill empty/stale scores when the tab loads (machine inventory usually exists by then).
+        Geekbench_model::maybe_rematch_if_needed($serial_number);
         $geekbench = new Geekbench_model($serial_number);
         jsonView($geekbench->rs);
     }

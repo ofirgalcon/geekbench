@@ -1,32 +1,13 @@
 #!/usr/local/munkireport/munkireport-python3
 
+"""Geekbench module client script — collect GPU model for server-side score match."""
+
 import os
 import plistlib
 import subprocess
-import sys
 import time
 
-WEEK_SECONDS = 604800
-
-
-def check_run_time(cache_file):
-    current_time = int(time.time())
-
-    try:
-        with open(cache_file, 'rb') as fp:
-            out = plistlib.load(fp)
-    except Exception:
-        out = {}
-
-    if 'last_run' in out:
-        try:
-            last_run = int(out['last_run'])
-        except (TypeError, ValueError):
-            last_run = 0
-        if current_time <= last_run + WEEK_SECONDS:
-            sys.exit(0)
-
-    return str(current_time)
+VERSION = '2'
 
 
 def get_gpu_info():
@@ -77,13 +58,16 @@ def flatten_gpu_info(array):
 
 
 def main():
+    # Always rewrite the plist so the hash changes and the server can rematch
+    # when scores are still empty (e.g. first check-in raced before machine/gpu).
+    # Server process() skips heavy rematch when scores are fresh and GPU is unchanged.
     cachedir = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'cache')
     os.makedirs(cachedir, exist_ok=True)
     output_plist = os.path.join(cachedir, 'geekbench.plist')
 
-    last_run = check_run_time(output_plist)
     result = flatten_gpu_info(get_gpu_info())
-    result['last_run'] = last_run
+    result['last_run'] = str(int(time.time()))
+    result['script_version'] = VERSION
 
     with open(output_plist, 'wb') as fp:
         plistlib.dump(result, fp, fmt=plistlib.FMT_XML)

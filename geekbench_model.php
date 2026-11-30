@@ -46,8 +46,7 @@ class Geekbench_model extends \Model
     /**
      * Rematch scores when missing or older than a week.
      *
-     * Called after check-in so matching can run once machine/gpu inventory exists,
-     * even if the geekbench client upload happened earlier (or not at all).
+     * Used from get_data / admin paths when machine inventory already exists.
      *
      * @param string $serial
      * @return bool True when process() was invoked
@@ -75,17 +74,42 @@ class Geekbench_model extends \Model
         }
 
         $geekbench = new self($serial);
-        $score = $geekbench->rs['score'] ?? null;
-        $last_run = (int) ($geekbench->rs['last_run'] ?? 0);
-        $empty = ($score === null || $score === '');
-        $stale = ($last_run === 0 || time() > ($last_run + self::STALE_AFTER_SECONDS));
-
-        if (! $empty && ! $stale) {
+        if (! $geekbench->needs_rematch()) {
             return false;
         }
 
         $geekbench->process();
         return true;
+    }
+
+    /**
+     * Whether scores are missing or last_run is older than a week.
+     *
+     * @return bool
+     */
+    public function needs_rematch()
+    {
+        $score = $this->rs['score'] ?? null;
+        if ($score === null || $score === '') {
+            return true;
+        }
+        $last_run = (int) ($this->rs['last_run'] ?? 0);
+        return ($last_run === 0 || time() > ($last_run + self::STALE_AFTER_SECONDS));
+    }
+
+    /**
+     * Normalize GPU model the same way process() stores gpu_name.
+     *
+     * @param string $gpu_model
+     * @return string
+     */
+    private static function normalize_gpu_name($gpu_model)
+    {
+        return str_replace(
+            ['AMD ', 'NVIDIA ', 'Intel ', 'HD Graphics 3000', 'ATI '],
+            ['', '', '', 'HD Graphics', ''],
+            (string) $gpu_model
+        );
     }
 
     /**
@@ -96,6 +120,23 @@ class Geekbench_model extends \Model
      **/
     public function process($data = '')
     {
+        // Fast path on client upload: skip heavy rematch when scores are fresh
+        // and the GPU model is unchanged (client may upload every check-in).
+        if ($data !== '' && ! $this->needs_rematch()) {
+            try {
+                $parser = new CFPropertyList();
+                $parser->parse($data);
+                $plist = $parser->toArray();
+                $incoming = self::normalize_gpu_name($plist['model'] ?? '');
+                $stored = (string) ($this->rs['gpu_name'] ?? '');
+                if ($incoming !== '' && $incoming === $stored) {
+                    return true;
+                }
+            } catch (\Throwable $e) {
+                // Fall through to full rematch on parse errors.
+            }
+        }
+
         // =====================================================
         // MACHINE DATA RETRIEVAL
         // =====================================================
