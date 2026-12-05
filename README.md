@@ -28,9 +28,9 @@ Placeholder rows can be removed once the same chip + CPU/GPU cores appear in `ma
 Installation
 ---
 
-Copy this module into `local/modules/geekbench` (or install it with Composer) and add `geekbench` to `MODULES` in `.env`. Rebuild and redistribute the client package.
+Install as `local/modules/geekbench`, or with Composer as **`ofirgalcon/geekbench`**, then add `geekbench` to `MODULES` in `.env`. Rebuild and redistribute the client package.
 
-**Then install the three JSON files as above.** Enabling the module without them will not produce scores.
+**Then install the three JSON files as above** (paths in [`data/README.md`](data/README.md)). Enabling the module without them will not produce scores.
 
 Table Schema
 ---
