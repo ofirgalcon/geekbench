@@ -16,7 +16,9 @@ class Geekbench_model extends \Model
         parent::__construct('id', 'geekbench'); // Primary key, tablename
         
         // Initialize record (rs) fields.
-        $this->rs['id'] = 0;
+        // Use '' not 0: PHP 8+ makes `0 == ''` false, so core Model::save()
+        // would UPDATE id=0 (no-op) instead of INSERT until kissmvc is fixed.
+        $this->rs['id'] = '';
         $this->rs['serial_number'] = $serial;
         $this->rs['score'] = null;
         $this->rs['multiscore'] = null;
