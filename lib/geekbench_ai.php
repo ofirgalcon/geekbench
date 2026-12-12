@@ -25,7 +25,8 @@ function geekbench_ai_checksum()
 }
 
 /**
- * Normalize an Apple silicon chip label to "Apple M5" / "Apple M5 Pro" form.
+ * Normalize an Apple silicon chip label to "Apple M5" / "Apple M5 Pro" /
+ * "Apple A18 Pro" form (MacBook Neo uses A18 Pro).
  *
  * @param string $text CPU name, description, or chip field
  * @return string|null
@@ -35,15 +36,25 @@ function geekbench_apple_chip_label($text)
     if (!is_string($text) || $text === '') {
         return null;
     }
-    if (!preg_match('/Apple\s+M(\d+)(?:\s+(Pro|Max|Ultra))?/i', $text, $m)) {
-        return null;
+    if (preg_match('/Apple\s+M(\d+)(?:\s+(Pro|Max|Ultra))?/i', $text, $m)) {
+        $chip = 'Apple M' . $m[1];
+        if (!empty($m[2])) {
+            $chip .= ' ' . ucfirst(strtolower($m[2]));
+        }
+
+        return $chip;
     }
-    $chip = 'Apple M' . $m[1];
-    if (!empty($m[2])) {
-        $chip .= ' ' . ucfirst(strtolower($m[2]));
+    // MacBook Neo (and any future A-series Macs); ignore bare "A18" phones via lookup site.
+    if (preg_match('/Apple\s+A(\d+)(?:\s+(Pro))?/i', $text, $m)) {
+        $chip = 'Apple A' . $m[1];
+        if (!empty($m[2])) {
+            $chip .= ' ' . ucfirst(strtolower($m[2]));
+        }
+
+        return $chip;
     }
 
-    return $chip;
+    return null;
 }
 
 /**

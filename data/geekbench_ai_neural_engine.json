@@ -5,104 +5,109 @@
   "score": "Quantized",
   "chips": [
     {
+      "chip": "Apple A18 Pro",
+      "quantized": 48885,
+      "samples": 82
+    },
+    {
       "chip": "Apple M1",
-      "quantized": 16155,
-      "samples": 78
+      "quantized": 16616,
+      "samples": 94
     },
     {
       "chip": "Apple M1 Pro",
-      "quantized": 17772,
-      "samples": 97
+      "quantized": 18532,
+      "samples": 92
     },
     {
       "chip": "Apple M1 Max",
-      "quantized": 16523,
+      "quantized": 16576,
       "samples": 95
     },
     {
       "chip": "Apple M1 Ultra",
-      "quantized": 15541,
-      "samples": 94
+      "quantized": 15962,
+      "samples": 96
     },
     {
       "chip": "Apple M2",
-      "quantized": 29584,
-      "samples": 92
+      "quantized": 30072,
+      "samples": 96
     },
     {
       "chip": "Apple M2 Pro",
-      "quantized": 32116,
-      "samples": 97
+      "quantized": 32811,
+      "samples": 80
     },
     {
       "chip": "Apple M2 Max",
-      "quantized": 31844,
-      "samples": 99
+      "quantized": 32735,
+      "samples": 98
     },
     {
       "chip": "Apple M2 Ultra",
-      "quantized": 30246,
+      "quantized": 30316,
       "samples": 97
     },
     {
       "chip": "Apple M3",
-      "quantized": 35217,
-      "samples": 68
+      "quantized": 36718,
+      "samples": 83
     },
     {
       "chip": "Apple M3 Pro",
-      "quantized": 35994,
-      "samples": 90
+      "quantized": 36473,
+      "samples": 92
     },
     {
       "chip": "Apple M3 Max",
-      "quantized": 34380,
-      "samples": 93
+      "quantized": 35060,
+      "samples": 85
     },
     {
       "chip": "Apple M3 Ultra",
-      "quantized": 33354,
-      "samples": 90
+      "quantized": 33296,
+      "samples": 89
     },
     {
       "chip": "Apple M4",
-      "quantized": 54323,
-      "samples": 96
+      "quantized": 54452,
+      "samples": 92
     },
     {
       "chip": "Apple M4 Pro",
-      "quantized": 57516,
+      "quantized": 57448,
       "samples": 83
     },
     {
       "chip": "Apple M4 Max",
-      "quantized": 57247,
-      "samples": 91
+      "quantized": 57278,
+      "samples": 87
     },
     {
       "chip": "Apple M5",
-      "quantized": 59758,
-      "samples": 94
+      "quantized": 59302,
+      "samples": 96
     },
     {
       "chip": "Apple M5 Pro",
-      "quantized": 64959,
-      "samples": 91
+      "quantized": 65154,
+      "samples": 98
     },
     {
       "chip": "Apple M5 Max",
-      "quantized": 65904,
-      "samples": 100
+      "quantized": 65534,
+      "samples": 99
     },
     {
       "chip": "Apple M5 Ultra",
-      "quantized": 63540,
-      "samples": 52
+      "quantized": 63833,
+      "samples": 68
     },
     {
       "chip": "Apple M6",
-      "quantized": 81288,
-      "samples": 95
+      "quantized": 81116,
+      "samples": 88
     }
   ],
   "skipped": [
