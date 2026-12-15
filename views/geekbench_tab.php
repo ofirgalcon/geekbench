@@ -9,7 +9,13 @@
     </a>
 </div>
 <h2>
-    <?= module_icon_html('mr-geekbench-icon', '/local/geekbench_logo_sq.svg') ?> <span data-i18n="geekbench.tab_title"></span>
+    <?php
+$geekbench_mask = '/local/geekbench_logo_sq.svg';
+$geekbench_svg = (defined('PUBLIC_ROOT') ? PUBLIC_ROOT : '') . ltrim($geekbench_mask, '/');
+if (function_exists('module_icon_html') && $geekbench_svg !== '' && is_readable($geekbench_svg)) {
+    echo module_icon_html('mr-geekbench-icon', $geekbench_mask) . ' ';
+}
+?><span data-i18n="geekbench.tab_title"></span>
     <a id="geekbench-recheck" data-i18n="geekbench.recheck" class="btn btn-default btn-xs" href="#"></a>
 </h2>
 

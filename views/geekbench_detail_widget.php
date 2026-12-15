@@ -24,7 +24,13 @@
 				box-sizing: border-box;
 			}
 		</style>
-		<h4><?= module_icon_html('mr-geekbench-icon', '/local/geekbench_logo_sq.svg') ?> <span data-i18n="geekbench.geekbench"></span><a data-toggle="tab" data-i18n="[title]geekbench.geekbench" class="btn btn-xs pull-right" href="#geekbench-tab" aria-expanded="false"><i class="fa fa-arrow-right"></i></a></h4>
+		<h4><?php
+$geekbench_mask = '/local/geekbench_logo_sq.svg';
+$geekbench_svg = (defined('PUBLIC_ROOT') ? PUBLIC_ROOT : '') . ltrim($geekbench_mask, '/');
+if (function_exists('module_icon_html') && $geekbench_svg !== '' && is_readable($geekbench_svg)) {
+    echo module_icon_html('mr-geekbench-icon', $geekbench_mask) . ' ';
+}
+?><span data-i18n="geekbench.geekbench"></span><a data-toggle="tab" data-i18n="[title]geekbench.geekbench" class="btn btn-xs pull-right" href="#geekbench-tab" aria-expanded="false"><i class="fa fa-arrow-right"></i></a></h4>
 			<table class="table table-striped">
 				<tr>
 					<th data-i18n="geekbench.score"></th>
