@@ -1,13 +1,13 @@
 Geekbench module
 ==========
 
-Reports Geekbench CPU and GPU scores for Macs by matching machine and GPU inventory against Geekbench Browser benchmark lists. On Apple silicon it also matches a local Geekbench AI Neural Engine (Quantized) average by chip.
+Reports Geekbench CPU and GPU scores for Macs by matching machine and GPU inventory against Geekbench Browser benchmark lists. On Apple silicon it also matches a local Geekbench AI Neural Engine (Quantized) average by chip. An AI chip match on its own does not create a client result — a Mac benchmark match is required before any scores, including AI, are stored for that Mac.
 
 The client script uploads GPU info on each check-in. The server rematches when scores are missing, older than a week, or the GPU model changed; otherwise it skips the heavy match. Opening the Geekbench tab (or Pull Geekbench Scores) also rematches if empty/stale once machine inventory exists. The server does **not** run Geekbench on the Mac. It matches the Mac against JSON device lists, then stores the scores.
 
-> **Required: three Geekbench Browser JSON dumps in `data/`.** Without them, CPU/GPU matching will not work.
+> **Benchmark data: remote fetch with local fallback in `data/`.** On refresh the server tries the Geekbench Browser JSON URLs first and falls back to local snapshots for any file it cannot fetch. The Mac and OpenCL files are enough for a successful refresh; Metal is used when available. Installing all three local snapshots is recommended when the server cannot reach Geekbench Browser, but they are not all mandatory.
 >
-> **`curl` / server fetch will not work** — `browser.geekbench.com` is behind Cloudflare. Use a real browser, save the files, then **Admin → Geekbench → Refresh Cached JSON Files**.
+> `browser.geekbench.com` is behind Cloudflare, so use a real browser to save any local files you need, then **Admin → Geekbench → Refresh Cached JSON Files** and note which source it reports (Geekbench API, Local fallback files, or mixed).
 >
 > Step-by-step (URLs, filenames, Cloudflare, install paths): see **[`data/README.md`](data/README.md)**.
 
@@ -21,16 +21,24 @@ The client script uploads GPU info on each check-in. The server rematches when s
 | `metal-benchmarks.json` | **No** — download yourself ([Browser](https://browser.geekbench.com/metal-benchmarks.json)) |
 | `opencl-benchmarks.json` | **No** — download yourself ([Browser](https://browser.geekbench.com/opencl-benchmarks.json)) |
 
-Official Browser dumps are Primate Labs’ benchmark data and are **not** redistributed here. After you place the three files in `data/`, open **Admin → Geekbench → Refresh Cached JSON Files** (should show **Local fallback files**), then **Update Clients** or wait for check-ins.
+Official Browser dumps are Primate Labs’ benchmark data and are **not** redistributed here. After you place local files in `data/` (if you are using them), open **Admin → Geekbench → Refresh Cached JSON Files** — the admin page reports the source actually used (Geekbench API, Local fallback files, or mixed). A fresh cache does not by itself change stored scores; use **Update Clients** (below) to rematch.
+
+Cache refresh vs score matching:
+
+- **Refresh Cached JSON Files** downloads/validates benchmark data on the server. It does not by itself change stored scores.
+- **Update Clients** rematches stored inventory for Macs in the current machine-group scope.
+- **Pull Geekbench Scores** on a client tab forces a rematch for that one Mac.
+
+Opening the tab or waiting for check-in rematches only when a score is missing or stale or the GPU changed (see intro). If scores stay blank after a refresh, check that `machine` and `gpu` inventory exists for the Mac, then use Update Clients or Pull Geekbench Scores.
 
 Placeholder rows can be removed once the same chip + CPU/GPU cores appear in `mac-benchmarks.json`. AI scores match by chip name only.
 
 Installation
 ---
 
-Install as `local/modules/geekbench`, or with Composer as **`ofirgalcon/geekbench`**, then add `geekbench` to `MODULES` in `.env`. Rebuild and redistribute the client package.
+Install into `local/modules/geekbench`, or with Composer as **`ofirgalcon/geekbench`** — stock MunkiReport 5 does not scan `vendor/ofirgalcon` by default, so copy/link the package into `local/modules/geekbench` or add its vendor path to `MODULE_SEARCH_PATHS`. Add `geekbench` to `MODULES` in `.env` and run `php please migrate`. Rebuild and redistribute the client package — the installer deploys only the Geekbench collector; machine and GPU inventory come from the existing `machine` and `gpu` modules, and blank scores often mean that inventory is missing.
 
-**Then install the three JSON files as above** (paths in [`data/README.md`](data/README.md)). Enabling the module without them will not produce scores.
+Then ensure benchmark data is available (see above): either let the server fetch the Geekbench Browser JSON remotely, or install the local snapshots in `data/` (paths in [`data/README.md`](data/README.md)) for servers that cannot reach Geekbench Browser.
 
 Table Schema
 ---
@@ -41,8 +49,8 @@ Table Schema
 * model_name - string - Geekbench's model name
 * description - string - Geekbench's CPU name
 * samples - int - Number of samples in Geekbench
-* cuda_score - bigint - Score for CUDA (NVIDIA GPUs only)
-* cuda_samples - bigint - How many samples are in Geekbench
+* cuda_score - bigint - Legacy column — CUDA matching is currently disabled in the model, so do not rely on this for NVIDIA scores
+* cuda_samples - bigint - Legacy column (see cuda_score)
 * opencl_score - bigint - Score for OpenCL
 * opencl_samples - bigint - How many samples are in Geekbench
 * metal_score - bigint - Score for Metal
@@ -62,7 +70,7 @@ Updates
 5. Improved matching algorithm to better handle Apple Silicon Macs
 6. Added fallback matching with clear indication when using approximate matches
 7. Better handling of Metal vs OpenCL scores for different GPU types
-8. Local JSON snapshots in `data/` when Geekbench Browser cannot be fetched (Cloudflare). **Required — see above.**
+8. Local JSON snapshots in `data/` used when Geekbench Browser cannot be fetched (Cloudflare); remote fetch is tried first (see above).
 9. Optional placeholder Mac rows (`geekbench_placeholder_mac_devices.json`) appended after the official Mac list. Matching and max/bar lookup use Mac JSON first, then placeholders, then Metal/OpenCL JSON.
 10. Admin page shows cache data source (Geekbench API vs local files) and score widgets / report
 11. UI labels use Geekbench 7
